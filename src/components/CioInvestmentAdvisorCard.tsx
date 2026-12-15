@@ -93,112 +93,6 @@ export function CioInvestmentAdvisorCard({
     };
   }, [aggregated, totalValue]);
 
-  // Selected Representative Holdings - separated individually, no emojis, clean list
-  const representativeHoldings = useMemo(() => {
-    return [
-      {
-        name: '萨莉亚',
-        ticker: '7581.T · 日股',
-        layer: '卫星仓',
-        weight: '4.4%',
-        statusText: '浮盈 +55.21% (+¥187.4万) · 全场领跑',
-        action: '超额收益核心标杆，长线继续持有',
-        commentary:
-          '600 股底仓，成本 5,657 日元，现价飙升至 8,780 日元，单票贡献浮盈超 187 万日元。日本平价餐饮绝对龙头，抗通胀韧性与亚洲海外扩张形成双轮驱动，高 ROE 且自由现金流极其充沛，无需任何减仓动作，长线享受稳健分红与品牌壁垒溢价。',
-      },
-      {
-        name: '纳斯达克100 ETF',
-        ticker: '2845.T · 日股',
-        layer: '核心仓',
-        weight: '14.8%',
-        statusText: '双账户合计 5,422 份 · 浮盈超 +¥205万',
-        action: '宽基主干仓位，长线坚定压舱',
-        commentary:
-          '横跨乐天证券（3,422 份，成本 2,910 → 3,300，+13.4%）与 moomoo 证券（2,000 份，成本 2,865 → 3,225，+12.6%），合计持仓达 5,422 份（市值约 1,774 万日元）。汇聚全球科技顶尖龙头，享受 AI 生产力周期长线红利，遇大盘急跌可动用闲置现金继续分批补配。',
-      },
-      {
-        name: '共立维护',
-        ticker: '9616.T · 日股',
-        layer: '卫星仓',
-        weight: '4.3%',
-        statusText: '浮盈 +33.86% (+¥131.0万) · 稳步上行',
-        action: '文旅酒店龙头，坐享基本面复苏',
-        commentary:
-          '现持仓 1,400 股（6 月分红后部分调减），成本 2,764 日元，现价稳步走高至 3,700 日元，单票浮盈超 131 万日元。Dormy Inn 商务与度假酒店入住率与客单价双升，受益于日本入境游爆发，现金流与盈利确定性强，保持底仓卧倒。',
-      },
-      {
-        name: '东京地下铁',
-        ticker: '9023.T · 日股',
-        layer: '防守仓',
-        weight: '6.6%',
-        statusText: '浮亏 -7.3% (-¥62.5万) · 特许垄断公用',
-        action: '底仓高息防守，耐心持有收息',
-        commentary:
-          'moomoo 证券持仓 5,300 股，成本 1,608 日元，现价 1,490 日元。作为东京核心地铁路网的特许经营垄断资产，经营现金流极度充沛，下行空间被稳健的分红回报深度锁死，属于典型的逆周期防守压舱标的，静待估值均值回归。',
-      },
-      {
-        name: 'Data Section',
-        ticker: '3905.T · 日股',
-        layer: '核心仓',
-        weight: '1.9%',
-        statusText: '浮亏 -13.1% (-¥35.2万) · 仓位已适度收缩',
-        action: '控制风险敞口，不盲目加码抄底',
-        commentary:
-          'moomoo 证券持仓 1,500 股（此前 2,000 股已完成适度收缩），成本 1,790 日元，现价 1,555 日元。属于高弹性日本 AI 数据中心与算力概念，在基本面兑现前需严格控制总仓位在 2% 以内，避免在下行调整中盲目摊平成本。',
-      },
-      {
-        name: '英伟达',
-        ticker: 'NVDA · 美股',
-        layer: '核心仓',
-        weight: '2.4%',
-        statusText: 'App实盘盈亏 +$12,643.35 (含已实现)',
-        action: '100股底仓长持，此前已大举落袋',
-        commentary:
-          'Tiger 账户现存 100 股底仓（均价 $171.19 → $179.18）。系统特别标明：Tiger App 显示的 +$12,643.35 包含此前大涨高位减持落袋的丰厚已实现利润。当前 100 股底仓作为长期观察哨与 AI 芯片主线参与者，长期陪伴龙头成长。',
-      },
-      {
-        name: '小米集团',
-        ticker: '01810 · 港股',
-        layer: '核心仓',
-        weight: '5.0%',
-        statusText: 'App实盘盈亏 +HK$226,768.98 (含已实现)',
-        action: '19,600股底仓稳坐，此前波段大赚',
-        commentary:
-          'Tiger 账户持仓 19,600 股（均价 HK$31.322 → HK$30.10）。虽然现存持仓现价略低于均价，但 Tiger App 显示累计盈亏超 +22.6 万港币，主要由此前波段高位兑现的巨额已实现利润贡献。智能手机高端化稳固，智能纯电车爆发式交付，基本面扎实。',
-      },
-      {
-        name: '腾讯控股',
-        ticker: '00700 · 港股',
-        layer: '核心仓',
-        weight: '2.8%',
-        statusText: '浮亏 -20.6% (-HK$7.97万) · 千亿回购筑底',
-        action: '耐心坚守，享受高频回购与分红',
-        commentary:
-          'Tiger 账户持仓 800 股（均价 HK$526.849 → HK$418.40）。国内互联网社交金融平台绝对壁垒，常态化千亿级回购与高额股息提供了极强的下行安全垫，估值处于历史中低分位，耐心等待中国资产流动性拐点。',
-      },
-      {
-        name: 'NuScale Power',
-        ticker: 'SMR · 美股',
-        layer: '核心仓',
-        weight: '2.2%',
-        statusText: '持仓 3,000 股 · 浮亏 -53.0% (-$15,433)',
-        action: '3,000股卧倒观望，不追加风险敞口',
-        commentary:
-          '小型模块化核反应堆（SMR）长线契合 AI 云端电力硬约束刚需，但商业化落地周期长、股价波动剧烈。持仓 3,000 股（均价 $11.56 → $5.43），当前已处于深幅调整低位，严格约束仓位不继续摊平，静待商业合同催化脉冲。',
-      },
-      {
-        name: 'Circle',
-        ticker: 'CRCL · 美股',
-        layer: '卫星仓',
-        weight: '3.6%',
-        statusText: '持仓 400 股 · 浮亏 -35.1% (-$14,644)',
-        action: '严格约束卫星仓位，耐心等待合规红利',
-        commentary:
-          'Tiger 美元账户持仓 400 股（均价 $104.41 → $67.80）。作为 USDC 发行方与跨境合规稳定币链上基础设施核心，具备高赔率期权属性，严格遵守卫星仓纪律，不进行盲目加仓。',
-      },
-    ];
-  }, []);
-
   const latestDateInfo = useMemo(() => {
     let d = new Date();
     if (quoteUpdatedAt) {
@@ -220,17 +114,9 @@ export function CioInvestmentAdvisorCard({
 
   const nextMonthNum = latestDateInfo.monthNum === 12 ? 1 : latestDateInfo.monthNum + 1;
 
-  const activeHoldingsReview = isOwnerUnlocked ? representativeHoldings : BUFFETT_SAMPLE_HOLDINGS_REVIEW;
-
-  const titleText = isOwnerUnlocked
-    ? `${latestDateInfo.monthNum} 月底复盘与投资建议 (${latestDateInfo.dateFormatted} 更新)`
-    : `${latestDateInfo.monthNum} 月底复盘 · 伯克希尔 (巴菲特) 示范组合深度诊断`;
-
-  const summaryText = isOwnerUnlocked ? (
-    `${latestDateInfo.monthNum} 月末组合最新实盘已完成全券商精确对账：乐天证券（¥28,256,050，浮盈 +21.8%）由萨莉亚（+55.2% 全场领跑）与共立维护（+33.9%）构筑超额利润基石；moomoo 证券（现物股票+公募投信+现金合计 ¥21,875,109）稳步布局东京地铁、纳指主干与 eMAXIS Slim 标普500 投信；Tiger 证券（美股 $61,328 + 港股 HK$924,680）实盘口径忠实还原了 NVDA 与小米前期大举落袋的丰厚已实现利润。组合整体保持攻守兼备的稳健哑铃结构：核心仓（${formatPercent(metrics.coreWeight, 0)}）由高景气科技与高现金流实体双轮驱动，卫星仓（${formatPercent(metrics.satWeight, 0)}）严格约束在安全阈值内；投资账户可用现金约 ${formatExactMoney(metrics.cashVal, baseCurrency)}（占比 ${formatPercent(metrics.cashWeight, 0)}）。在核算上，严格秉持「双轨独立」原则：个人工资每月补充的 50 万日元现金作为外部储蓄本金独立建账，不混入持仓投资收益率（保持二级市场纯收益 +120.8% 的纯粹性）。这笔持续注入的现金流构建起坚韧的自我造血干火药引擎，建议后续继续保持「核心重仓耐心持有、弱势标的不盲目加码抄底、利用每月新补入的 50 万工资现金活水逢低分批补足防守对冲（如 2563.T / eMAXIS Slim）」的操作主线。`
-  ) : (
-    `${latestDateInfo.monthNum} 月末伯克希尔·哈撒韦公开持仓整体展现极高壁垒与流动性堡垒特征：核心权益持仓（${formatPercent(metrics.coreWeight, 0)}）高度聚焦于拥有极致品牌垄断与高自由现金流的企业（苹果、美国运通、可口可乐）；同时组合手握超过 3,200 亿美元的防守现金与短期美国国债，构筑了极深的流动性安全垫与极端风暴下的战略扫货弹药。建议个人投资者借鉴巴菲特「在别人贪婪时恐惧、手握充沛流动性耐心等待安全边际」的跨周期防御配置哲学。`
-  );
+  const activeHoldingsReview = BUFFETT_SAMPLE_HOLDINGS_REVIEW;
+  const titleText = `${latestDateInfo.monthNum} 月底复盘 · 伯克希尔 (巴菲特) 示范组合深度诊断`;
+  const summaryText = `这份示例中，核心仓占 ${formatPercent(metrics.coreWeight, 0)}，卫星仓占 ${formatPercent(metrics.satWeight, 0)}。13F 披露只覆盖部分持仓，无法据此推算全部现金。打开 Ticker 可以比较同一组合在不同跌幅下的估值。`;
 
   return (
     <Card className="shadow-xs overflow-hidden">

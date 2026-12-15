@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import App from '../App';
 
 describe('App component', () => {
   beforeEach(() => {
+    cleanup();
     try {
       sessionStorage.clear?.();
     } catch {}
@@ -40,7 +41,16 @@ describe('App component', () => {
     expect(screen.queryByText('萨莉亚')).toBeNull();
   });
 
-  it('renders full owner portfolio and private tabs when owner unlocked', () => {
+  it('opens Ticker from the sample dashboard without a second import', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByText('Ticker 决策'));
+    expect(await screen.findByText('持仓诊断')).toBeDefined();
+    expect(window.location.hash).toBe('#ticker');
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('renders private navigation without embedding an owner portfolio', () => {
     sessionStorage.setItem('portfolio-owner-unlocked-session', '1');
     render(<App />);
 
@@ -51,17 +61,9 @@ describe('App component', () => {
     expect(screen.getByText('持仓明细')).toBeDefined();
     expect(screen.getByText('日常金融账户')).toBeDefined();
 
-    // 3. CIO Card displays owner's personal review
-    expect(screen.getByText(/月底复盘与投资建议/)).toBeDefined();
-    expect(screen.getByText('重点个股点评与操作建议')).toBeDefined();
-
-    // 4. Displays monthly salary cash inflow & pure investment returns under dual-track accounting
-    expect(screen.getByText('工资月度定投现金注入')).toBeDefined();
-    expect(screen.getByText('+¥50万 / 月')).toBeDefined();
-    expect(screen.getByText('双轨独立核算体系')).toBeDefined();
-    expect(screen.getByText('美港股纯投资收益 (2020~2025)')).toBeDefined();
-    expect(screen.getByText('+120.8%')).toBeDefined();
-    expect(screen.getByText('储蓄与投资收益严格分账')).toBeDefined();
+    expect(screen.getByText('Ticker 决策')).toBeDefined();
+    expect(screen.queryByText(/月底复盘与投资建议/)).toBeNull();
+    expect(screen.queryByText('公开示例 (13F)')).toBeNull();
   });
 });
 

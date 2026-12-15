@@ -35,12 +35,6 @@ import {
   setOwnerSessionUnlocked,
 } from './lib/storage';
 import { INITIAL_SAMPLE_HOLDINGS, INITIAL_FX, INITIAL_UPDATED_AT } from './lib/initialData';
-import {
-  REAL_PORTFOLIO_FX,
-  REAL_PORTFOLIO_HOLDINGS,
-  REAL_PORTFOLIO_SNAPSHOT,
-  REAL_PORTFOLIO_UPDATED_AT,
-} from './lib/realPortfolioData';
 import { ProcessingScreen } from './components/ProcessingScreen';
 import { FinanceReportScreen } from './components/FinanceReportScreen';
 import { ReviewScreen } from './components/ReviewScreen';
@@ -102,16 +96,16 @@ function App() {
     isOwnerSessionUnlocked(),
   );
   const [holdings, setHoldings] = useState<Holding[]>(() =>
-    isOwnerSessionUnlocked() ? REAL_PORTFOLIO_HOLDINGS : INITIAL_SAMPLE_HOLDINGS,
+    isOwnerSessionUnlocked() ? [] : INITIAL_SAMPLE_HOLDINGS,
   );
   const [baseCurrency, setBaseCurrency] = useState<BaseCurrency>(() =>
     isOwnerSessionUnlocked() ? 'JPY' : 'USD',
   );
   const [fx, setFx] = useState<Record<string, number>>(() =>
-    isOwnerSessionUnlocked() ? REAL_PORTFOLIO_FX : INITIAL_FX,
+    INITIAL_FX,
   );
   const [quoteUpdatedAt, setQuoteUpdatedAt] = useState<string | null>(() =>
-    isOwnerSessionUnlocked() ? REAL_PORTFOLIO_UPDATED_AT : INITIAL_UPDATED_AT,
+    isOwnerSessionUnlocked() ? null : INITIAL_UPDATED_AT,
   );
   const [processing, setProcessing] =
     useState<ProcessingStatus>(INITIAL_STATUS);
@@ -264,6 +258,7 @@ function App() {
 
   const handleSample = useCallback(async () => {
     setError(null);
+    void fetch('/api/decisions/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(() => {});
     setOwnerSessionUnlocked(false);
     setIsOwnerUnlocked(false);
     setHoldings(INITIAL_SAMPLE_HOLDINGS);
@@ -277,14 +272,16 @@ function App() {
 
   const handleUnlockOwner = useCallback(async () => {
     setError(null);
+    setHoldings([]);
     setOwnerSessionUnlocked(true);
     setIsOwnerUnlocked(true);
     try {
       // 1. Try to fetch cloud portfolio from Cloudflare D1
-      const cloudData = await fetchPortfolioFromCloud();
+      const cloudData = await fetchPortfolioFromCloud().catch(() => null);
+      if (!isOwnerSessionUnlocked()) return;
       if (cloudData?.isOwner && cloudData.portfolio?.holdings?.length) {
         const p = cloudData.portfolio;
-        const nextBase: BaseCurrency = p.baseCurrency === 'USD' ? 'USD' : 'JPY';
+        const nextBase: BaseCurrency = p.baseCurrency === 'CNY' ? 'CNY' : p.baseCurrency === 'USD' ? 'USD' : 'JPY';
         const recalculated = recalculateBaseValues(p.holdings, p.fx, nextBase);
         setHoldings(recalculated);
         setBaseCurrency(nextBase);
@@ -304,9 +301,10 @@ function App() {
 
       // 2. Fallback to local snapshot
       const savedOwner = await loadOwnerSnapshot();
+      if (!isOwnerSessionUnlocked()) return;
       if (savedOwner?.holdings?.length) {
         const nextBase: BaseCurrency =
-          savedOwner.baseCurrency === 'USD' ? 'USD' : 'JPY';
+          savedOwner.baseCurrency === 'CNY' ? 'CNY' : savedOwner.baseCurrency === 'USD' ? 'USD' : 'JPY';
         // Ensure values are recalculated with saved FX & baseCurrency
         const recalculated = recalculateBaseValues(
           savedOwner.holdings,
@@ -318,23 +316,23 @@ function App() {
         setFx(savedOwner.fx);
         setQuoteUpdatedAt(savedOwner.quoteUpdatedAt);
       } else {
-        await saveOwnerSnapshot(REAL_PORTFOLIO_SNAPSHOT);
-        setHoldings(REAL_PORTFOLIO_HOLDINGS);
+        setHoldings([]);
         setBaseCurrency('JPY');
-        setFx(REAL_PORTFOLIO_FX);
-        setQuoteUpdatedAt(REAL_PORTFOLIO_UPDATED_AT);
+        setFx(INITIAL_FX);
+        setQuoteUpdatedAt(null);
       }
     } catch {
-      setHoldings(REAL_PORTFOLIO_HOLDINGS);
+      setHoldings([]);
       setBaseCurrency('JPY');
-      setFx(REAL_PORTFOLIO_FX);
-      setQuoteUpdatedAt(REAL_PORTFOLIO_UPDATED_AT);
+      setFx(INITIAL_FX);
+      setQuoteUpdatedAt(null);
     }
     setStep('report');
   }, []);
 
   const handleLockOwner = useCallback(async () => {
     setError(null);
+    void fetch('/api/decisions/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(() => {});
     setOwnerSessionUnlocked(false);
     setIsOwnerUnlocked(false);
     try {
@@ -350,27 +348,15 @@ function App() {
     setStep('report');
   }, []);
 
-  const handleResetOwnerBaseline = useCallback(async () => {
-    setError(null);
-    setOwnerSessionUnlocked(true);
-    setIsOwnerUnlocked(true);
-    await saveOwnerSnapshot(REAL_PORTFOLIO_SNAPSHOT).catch(() => {});
-    setHoldings(REAL_PORTFOLIO_HOLDINGS);
-    setBaseCurrency('JPY');
-    setFx(REAL_PORTFOLIO_FX);
-    setQuoteUpdatedAt(REAL_PORTFOLIO_UPDATED_AT);
-    setStep('report');
-  }, []);
-
   useEffect(() => {
     let active = true;
     if (isOwnerSessionUnlocked()) {
-      fetchPortfolioFromCloud()
+      fetchPortfolioFromCloud().catch(() => null)
         .then((cloudData) => {
           if (!active) return;
           if (cloudData?.isOwner && cloudData.portfolio?.holdings?.length) {
             const p = cloudData.portfolio;
-            const nextBase: BaseCurrency = p.baseCurrency === 'USD' ? 'USD' : 'JPY';
+            const nextBase: BaseCurrency = p.baseCurrency === 'CNY' ? 'CNY' : p.baseCurrency === 'USD' ? 'USD' : 'JPY';
             const recalculated = recalculateBaseValues(p.holdings, p.fx, nextBase);
             setHoldings(recalculated);
             setBaseCurrency(nextBase);
@@ -392,7 +378,7 @@ function App() {
             if (!active) return;
             if (snapshot?.holdings?.length) {
               const nextBase: BaseCurrency =
-                snapshot.baseCurrency === 'USD' ? 'USD' : 'JPY';
+                snapshot.baseCurrency === 'CNY' ? 'CNY' : snapshot.baseCurrency === 'USD' ? 'USD' : 'JPY';
               setHoldings(
                 recalculateBaseValues(
                   snapshot.holdings,
@@ -404,11 +390,10 @@ function App() {
               setFx(snapshot.fx);
               setQuoteUpdatedAt(snapshot.quoteUpdatedAt);
             } else {
-              void saveOwnerSnapshot(REAL_PORTFOLIO_SNAPSHOT);
-              setHoldings(REAL_PORTFOLIO_HOLDINGS);
+              setHoldings([]);
               setBaseCurrency('JPY');
-              setFx(REAL_PORTFOLIO_FX);
-              setQuoteUpdatedAt(REAL_PORTFOLIO_UPDATED_AT);
+              setFx(INITIAL_FX);
+              setQuoteUpdatedAt(null);
             }
             setStep('report');
           });
@@ -774,7 +759,6 @@ function App() {
         isOwnerUnlocked={isOwnerUnlocked}
         onUnlockOwner={handleUnlockOwner}
         onLockOwner={handleLockOwner}
-        onResetOwnerBaseline={handleResetOwnerBaseline}
         onClear={clearAll}
         onCurrencyChange={handleCurrencyChange}
         onAddHolding={addManualHolding}
@@ -805,7 +789,6 @@ function App() {
     handleManualImport,
     handleManualSave,
     handleRefreshQuotes,
-    handleResetOwnerBaseline,
     handleRestoreSnapshot,
     handleSample,
     handleUnlockOwner,

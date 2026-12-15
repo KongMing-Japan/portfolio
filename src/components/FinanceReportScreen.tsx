@@ -81,6 +81,7 @@ import type {
   ReviewSnapshot,
 } from '../types';
 
+const TickerDesk = lazy(() => import('../ticker/Decisions'));
 const SuperinvestorsScreen = lazy(() =>
   import('./SuperinvestorsScreen').then((m) => ({ default: m.SuperinvestorsScreen })),
 );
@@ -94,7 +95,6 @@ interface FinanceReportScreenProps {
   isOwnerUnlocked?: boolean;
   onUnlockOwner?: () => void;
   onLockOwner?: () => void;
-  onResetOwnerBaseline?: () => void;
   onClear: () => void;
   onCurrencyChange?: (currency: BaseCurrency) => void;
   onAddHolding: (input: ManualHoldingInput) => Promise<void>;
@@ -113,7 +113,7 @@ interface FinanceReportScreenProps {
 }
 
 type ImportMode = 'upload' | 'paste';
-type WorkspaceView = 'portfolio' | 'superinvestors' | 'holdings' | 'daily_accounts';
+type WorkspaceView = 'ticker' | 'portfolio' | 'superinvestors' | 'holdings' | 'daily_accounts';
 
 const LAYERS = Object.keys(LAYER_META) as Layer[];
 const CURRENCIES = ['USD', 'JPY', 'CNY', 'HKD'] as const;
@@ -180,7 +180,6 @@ export function FinanceReportScreen({
   isOwnerUnlocked,
   onUnlockOwner,
   onLockOwner,
-  onResetOwnerBaseline,
   onClear,
   onCurrencyChange,
   onAddHolding,
@@ -219,6 +218,7 @@ export function FinanceReportScreen({
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() => {
+    if (window.location.hash === '#ticker') return 'ticker';
     if (window.location.hash.startsWith('#superinvestors')) return 'superinvestors';
     return 'portfolio';
   });
@@ -378,7 +378,9 @@ export function FinanceReportScreen({
 
   useEffect(() => {
     const onHashChange = () => {
-      if (window.location.hash.startsWith('#superinvestors')) {
+      if (window.location.hash === '#ticker') {
+        setWorkspaceView('ticker');
+      } else if (window.location.hash.startsWith('#superinvestors')) {
         setWorkspaceView('superinvestors');
       } else if (
         (window.location.hash.startsWith('#holdings') || window.location.hash.startsWith('#ledger')) &&
@@ -572,7 +574,9 @@ export function FinanceReportScreen({
 
   const openWorkspace = (view: WorkspaceView, section?: string) => {
     setWorkspaceView(view);
-    if (view === 'superinvestors') {
+    if (view === 'ticker') {
+      window.location.hash = 'ticker';
+    } else if (view === 'superinvestors') {
       window.location.hash = 'superinvestors';
     } else if (view === 'holdings') {
       window.location.hash = 'holdings';
@@ -586,7 +590,7 @@ export function FinanceReportScreen({
   };
 
   return (
-    <main className="gf-page">
+    <main className="gf-page portfolio-desk" data-view={workspaceView}>
       <header className="gf-topbar">
         <div className="gf-topbar-inner">
           <button
@@ -607,6 +611,9 @@ export function FinanceReportScreen({
               <span>{isOwnerUnlocked ? '我的组合' : '组合示例'}</span>
             </button>
 
+            <button className={`gf-nav-tab ${workspaceView === 'ticker' ? 'is-active' : ''}`} onClick={() => openWorkspace('ticker')}>
+              <Sparkles size={14} /><span>Ticker 决策</span>
+            </button>
             <button
               className={`gf-nav-tab ${workspaceView === 'superinvestors' ? 'is-active' : ''}`}
               onClick={() => openWorkspace('superinvestors')}
@@ -663,7 +670,14 @@ export function FinanceReportScreen({
         </div>
       </header>
 
-      {workspaceView === 'superinvestors' ? (
+      {workspaceView === 'ticker' ? (
+        <Suspense fallback={<div className="p-12 text-center text-sm">正在加载 Ticker…</div>}>
+          <TickerDesk key={String(isOwnerUnlocked)+baseCurrency}
+            holdings={activeHoldings} base={baseCurrency} updatedAt={quoteUpdatedAt}
+            demo={!isOwnerUnlocked} onAccount={() => setAuthModalOpen(true)}
+            onBack={() => openWorkspace('portfolio')} />
+        </Suspense>
+      ) : workspaceView === 'superinvestors' ? (
         <section
           className="gf-full-superinvestors"
           id="superinvestors"
@@ -839,10 +853,9 @@ export function FinanceReportScreen({
                   共 {aggregated.length} 项投资标的（分布于 {brokers} 个投资账户）
                   {quoteUpdatedAt ? ` · 行情更新于 ${formatDateTime(quoteUpdatedAt)}` : ''}
                 </p>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" title="AI Agent 每日定时检索场外净值并直连 D1 数据库">
-                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  AI 协同直连
-                </span>
+                <button type="button" className="portfolio-cta" onClick={() => openWorkspace('ticker')}>
+                  <Sparkles size={13}/>用 Ticker 分析组合 <ChevronRight size={13}/>
+                </button>
               </div>
             </div>
 
@@ -1002,7 +1015,7 @@ export function FinanceReportScreen({
               PROMINENT AI CIO INVESTMENT ADVISORY & REBALANCE CARD
               Placed directly between the 4 KPI Cards and the Holdings Panorama
              ===================================================================== */}
-          {aggregated.length > 0 && (
+          {!isOwnerUnlocked && activeHoldings.length > 0 && activeHoldings.every(h => h.broker === 'Berkshire Hathaway 13F Demo') && (
             <CioInvestmentAdvisorCard
               holdings={activeHoldings}
               aggregated={aggregated}
@@ -1469,9 +1482,6 @@ export function FinanceReportScreen({
         }}
         onLockVault={() => {
           onLockOwner?.();
-        }}
-        onResetToVerifiedBaseline={() => {
-          onResetOwnerBaseline?.();
         }}
       />
 

@@ -36,22 +36,21 @@ export interface MonthlyNetWorthRecord {
 
 export interface HistoricalMilestones {
   startDate: string; // "2020-01-01"
-  initialFxUsdJpy: number; // 110.0
-  webullUsd: number; // 141497
-  tigerUsd: number; // 13640
-  initialTotalUsd: number; // 155137
-  initialTotalJpy: number; // 17065070
+  initialFxUsdJpy: number;
+  webullUsd: number;
+  tigerUsd: number;
+  initialTotalUsd: number;
+  initialTotalJpy: number;
 
   midDate: string; // "2025-10-21"
-  midAssetUsd: number; // 250000
-  midFxUsdJpy: number; // 150.61
-  midAssetJpy: number; // 37652500
-  midCumulativeReturn: number; // 1.208 (+120.8%)
-  midIrrAnnual: number; // 0.146 (14.60%/年)
+  midAssetUsd: number;
+  midFxUsdJpy: number;
+  midAssetJpy: number;
+  midCumulativeReturn: number;
+  midIrrAnnual: number;
 
-  otherHoldingsBaselineJpy?: number; // 同期日股及其他账户持仓基准 (约 85,897,460)
+  otherHoldingsBaselineJpy?: number;
 
-  // 每月工资现金定投补充 (50万日元/月)
   monthlySalaryInflowJpy?: number;
   salaryInflowStartDate?: string;
 }
@@ -59,30 +58,24 @@ export interface HistoricalMilestones {
 const DEFAULT_MILESTONES: HistoricalMilestones = {
   startDate: '2020-01-01',
   initialFxUsdJpy: 110.0,
-  webullUsd: 141497,
-  tigerUsd: 13640,
-  initialTotalUsd: 155137,
-  initialTotalJpy: 17065070,
+  webullUsd: 0,
+  tigerUsd: 0,
+  initialTotalUsd: 0,
+  initialTotalJpy: 0,
 
   midDate: '2025-10-21',
-  midAssetUsd: 250000,
+  midAssetUsd: 0,
   midFxUsdJpy: 150.61,
-  midAssetJpy: 37652500,
-  midCumulativeReturn: 1.208,
-  midIrrAnnual: 0.146,
+  midAssetJpy: 0,
+  midCumulativeReturn: 0,
+  midIrrAnnual: 0,
 
-  otherHoldingsBaselineJpy: 85897460,
-  monthlySalaryInflowJpy: 500000,
+  otherHoldingsBaselineJpy: 0,
+  monthlySalaryInflowJpy: 0,
   salaryInflowStartDate: '2020-01-01',
 };
 
-const DEFAULT_HISTORY_2026: MonthlyNetWorthRecord[] = [
-  { month: '2026-05', valueJpy: 112500000 },
-  { month: '2026-06', valueJpy: 116800000 },
-  { month: '2026-07', valueJpy: 114200000 },
-  { month: '2026-08', valueJpy: 118600000 },
-  { month: '2026-09', valueJpy: 121900000 },
-];
+const DEFAULT_HISTORY_2026: MonthlyNetWorthRecord[] = [];
 
 const STORAGE_KEY_RECORDS = 'portfolio_networth_history_records_2026_v2';
 const STORAGE_KEY_MILESTONES = 'portfolio_historical_milestones_v1';
@@ -134,7 +127,7 @@ export function PortfolioHeroOverview({
           return {
             ...DEFAULT_MILESTONES,
             ...parsed,
-            monthlySalaryInflowJpy: parsed.monthlySalaryInflowJpy ?? 500000,
+            monthlySalaryInflowJpy: parsed.monthlySalaryInflowJpy ?? 0,
             salaryInflowStartDate: parsed.salaryInflowStartDate ?? '2020-01-01',
           };
         }
@@ -166,8 +159,7 @@ export function PortfolioHeroOverview({
     };
   }, [quoteUpdatedAt]);
 
-  // Monthly Wage Cash Inflow Calculations (¥50万/月 from 2020-01)
-  const monthlySalaryInflow = milestones.monthlySalaryInflowJpy ?? 500000;
+  const monthlySalaryInflow = milestones.monthlySalaryInflowJpy ?? 0;
   const salaryStartStr = milestones.salaryInflowStartDate || milestones.startDate || '2020-01-01';
 
   const { monthsToCurrent, totalSalaryInflowJpy, monthsToMid, midSalaryInflowJpy } = useMemo(() => {
@@ -251,7 +243,7 @@ export function PortfolioHeroOverview({
     };
   }, [aggregated, fx]);
 
-  const otherBaselineJpy = milestones.otherHoldingsBaselineJpy ?? (nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 85897460);
+  const otherBaselineJpy = milestones.otherHoldingsBaselineJpy ?? (nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 0);
 
   // Combined chart data depending on timelineMode
   const chartData = useMemo<ChartDataPoint[]>(() => {
@@ -394,7 +386,6 @@ export function PortfolioHeroOverview({
     }
 
     if (timelineMode === 'all_cycle') {
-      // Full cycle points: Incorporates同期日股及其他底仓基准 (otherBaselineJpy) so scale remains consistent around 1.03亿~1.24亿~1.19亿
       const fullCycleBaseJpy = milestones.initialTotalJpy + otherBaselineJpy;
       const points = [
         {
@@ -411,30 +402,9 @@ export function PortfolioHeroOverview({
           note: `全组合阶段总值：日股等底仓 ¥${Math.round(otherBaselineJpy / 10000).toLocaleString()}万 + 老虎美股 $${milestones.midAssetUsd.toLocaleString()} (¥${Math.round(milestones.midAssetJpy / 10000).toLocaleString()}万) · 美港股纯投资收益 +${(milestones.midCumulativeReturn * 100).toFixed(1)}%，年化 IRR ${(milestones.midIrrAnnual * 100).toFixed(2)}%/年 · [独立储蓄账目] 个人工资定投截至此时累计注入 ¥${Math.round(midSalaryInflowJpy / 10000).toLocaleString()}万 (外部储蓄，不计入持仓收益率)`,
           isMilestone: true,
         },
-        {
-          month: '2026.05',
-          fullMonth: '2026-05 月末基准',
-          valueJpy: 112500000,
-          note: '2026 年中全组合资产推移',
-          isMilestone: false,
-        },
-        {
-          month: '2026.08',
-          fullMonth: '2026-08 月末基准',
-          valueJpy: 118600000,
-          note: '2026 Q3 全组合资产推移',
-          isMilestone: false,
-        },
-      ];
-
-      if (latestDateInfo.monthKey > '2026-10') {
-        points.push({
-          month: '2026.10',
-          fullMonth: '2026-10 月末基准',
-          valueJpy: 119308016,
-          note: '2026-10 全券商实盘对账收官点位',
-          isMilestone: false,
-        });
+      ].filter((_, index) => index === 0 ? milestones.initialTotalJpy > 0 : milestones.midAssetJpy > 0);
+      for (const record of historyRecords.filter(r => r.month > '2025-10' && r.month < latestDateInfo.monthKey).sort((a,b) => a.month.localeCompare(b.month))) {
+        points.push({month:record.month.replace('-', '.'), fullMonth:record.month, valueJpy:record.valueJpy, note:'月末资产记录', isMilestone:false});
       }
 
       points.push({
@@ -462,7 +432,6 @@ export function PortfolioHeroOverview({
     }
 
     if (timelineMode === 'tiger_only') {
-      // Tiger Overseas Account Only (2020: $155,137 -> 2025: $250,000 -> current)
       const tigerPoints = [
         {
           month: '2020.01',
@@ -478,22 +447,11 @@ export function PortfolioHeroOverview({
           note: `阶段美股资产 $${milestones.midAssetUsd.toLocaleString()} (汇率 ${milestones.midFxUsdJpy}) · 纯二级市场投资收益 +${(milestones.midCumulativeReturn * 100).toFixed(1)}% · 年化 IRR ${(milestones.midIrrAnnual * 100).toFixed(2)}%/年 (剔除出入金干扰的纯投资回报)`,
           isMilestone: true,
         },
-      ];
-
-      if (latestDateInfo.monthKey > '2026-10') {
-        tigerPoints.push({
-          month: '2026.10',
-          fullMonth: '2026-10 月末基准 (老虎美港股)',
-          valueJpy: 33460925,
-          note: '2026-10 老虎证券实盘市值',
-          isMilestone: false,
-        });
-      }
-
+      ].filter(item => item.valueJpy > 0);
       tigerPoints.push({
         month: latestDateInfo.monthDot,
         fullMonth: `${latestDateInfo.dateFormatted} 更新当日实盘 (老虎美港股)`,
-        valueJpy: tigerCurrentJpy > 0 ? tigerCurrentJpy : 33460925,
+        valueJpy: tigerCurrentJpy,
         note: `${latestDateInfo.dateFormatted} 老虎证券最新实盘市值 (美港股最新行情折算)`,
         isMilestone: true,
       });
@@ -501,7 +459,7 @@ export function PortfolioHeroOverview({
       return tigerPoints.map((item, idx) => {
         const valBase = convertJpyToBase(item.valueJpy);
         const prev = idx > 0 ? convertJpyToBase(tigerPoints[idx - 1].valueJpy) : null;
-        const totalGrowth = ((valBase - convertJpyToBase(milestones.initialTotalJpy)) / convertJpyToBase(milestones.initialTotalJpy));
+        const totalGrowth = milestones.initialTotalJpy <= 0 ? null : ((valBase - convertJpyToBase(milestones.initialTotalJpy)) / convertJpyToBase(milestones.initialTotalJpy));
         return {
           month: item.month,
           fullMonth: item.fullMonth,
@@ -537,20 +495,20 @@ export function PortfolioHeroOverview({
         value: valBase,
         valueJpy: item.valueJpy,
         note: isCurrent
-          ? `${latestDateInfo.dateFormatted} 更新当日实盘净值 · 个人工资月度储蓄另行独立核算 (+¥50万/月，不计入投资收益率)`
+          ? `${latestDateInfo.dateFormatted} 更新当日实盘净值 · 个人工资月度储蓄另行独立核算 (不计入投资收益率)`
           : `${item.month} 月末资产记录`,
         isMilestone: isCurrent,
         momReturn,
         totalGrowth: null,
       };
     });
-  }, [timelineMode, milestones, historyRecords, currentTotalJpy, tigerCurrentJpy, otherBaselineJpy, baseCurrency, fx]);
+  }, [isOwnerUnlocked, timelineMode, milestones, historyRecords, currentTotalJpy, tigerCurrentJpy, otherBaselineJpy, baseCurrency, fx]);
 
   // Overall performance calculations depending on timelineMode
   const { totalGrowthSinceInception, growthMultiple } = useMemo(() => {
     if (timelineMode === 'tiger_only') {
       const initBase = convertJpyToBase(milestones.initialTotalJpy);
-      const curBase = convertJpyToBase(tigerCurrentJpy > 0 ? tigerCurrentJpy : 33460925);
+      const curBase = convertJpyToBase(tigerCurrentJpy);
       if (!initBase || initBase <= 0) return { totalGrowthSinceInception: 0, growthMultiple: 1 };
       return {
         totalGrowthSinceInception: (curBase - initBase) / initBase,
@@ -666,7 +624,7 @@ export function PortfolioHeroOverview({
                 </div>
                 <div className="text-3xl font-bold tracking-tight text-foreground tabular-nums mt-1">
                   {isOwnerUnlocked && timelineMode === 'tiger_only'
-                    ? formatExactMoney(convertJpyToBase(tigerCurrentJpy > 0 ? tigerCurrentJpy : 33460925), baseCurrency)
+                    ? formatExactMoney(convertJpyToBase(tigerCurrentJpy), baseCurrency)
                     : formatExactMoney(totalValue, baseCurrency)}
                 </div>
               </div>
@@ -797,7 +755,7 @@ export function PortfolioHeroOverview({
                       老虎专户当日实盘 ({latestDateInfo.dateFormatted})
                     </span>
                     <span className="text-xs font-semibold text-primary tabular-nums">
-                      {formatExactMoney(convertJpyToBase(tigerCurrentJpy > 0 ? tigerCurrentJpy : 33460925), baseCurrency)}
+                      {formatExactMoney(convertJpyToBase(tigerCurrentJpy), baseCurrency)}
                     </span>
                     <span className="text-[9px] text-muted-foreground block mt-0.5">(美港股最新行情精确折算)</span>
                   </div>
@@ -842,9 +800,9 @@ export function PortfolioHeroOverview({
               ) : (
                 <>
                   <div className="p-2 rounded-lg bg-muted/30 border border-border/40">
-                    <span className="text-[10px] text-muted-foreground block">2026 年中高点 (09月)</span>
+                    <span className="text-[10px] text-muted-foreground block">已记录的月末高点</span>
                     <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      ¥12,190万
+                      {historyRecords.length ? formatExactMoney(Math.max(...historyRecords.map(h=>h.valueJpy)), "JPY") : "暂无记录"}
                     </span>
                     <span className="text-[9px] text-muted-foreground block mt-0.5">历史阶段净值高位</span>
                   </div>
@@ -886,7 +844,7 @@ export function PortfolioHeroOverview({
                     双轨独立核算体系
                   </span>
                   <span className="text-muted-foreground text-[11px]">
-                    个人每月工资定投补充 50 万日元现金（累计注入 ¥{Math.round(totalSalaryInflowJpy / 10000).toLocaleString()}万）按<strong>外部储蓄本金独立建账</strong>，严格不计入持仓收益率；<strong>+120.8% (IRR 14.60%)</strong> 纯粹反映二级市场真实投资回报。
+                    个人每月工资定投补充 {formatExactMoney(monthlySalaryInflow, "JPY")}（累计注入 ¥{Math.round(totalSalaryInflowJpy / 10000).toLocaleString()}万）按<strong>外部储蓄本金独立建账</strong>，严格不计入持仓收益率；<strong>{milestones.midAssetJpy ? formatPercent(milestones.midCumulativeReturn) : "未设置"}</strong> 纯粹反映二级市场真实投资回报。
                   </span>
                 </div>
                 <span className="text-[10px] text-muted-foreground shrink-0 font-medium px-1.5 py-0.5 rounded bg-background border border-border/40">
@@ -967,7 +925,7 @@ export function PortfolioHeroOverview({
                             <div className="pt-1 border-t border-border/40 text-[10px] text-muted-foreground space-y-0.5">
                               <div className="flex justify-between">
                                 <span>持仓纯投资收益率：</span>
-                                <span className="font-semibold text-emerald-600 dark:text-emerald-400 font-mono">+120.8% (IRR 14.60%)</span>
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400 font-mono">{milestones.midAssetJpy ? formatPercent(milestones.midCumulativeReturn) : "未设置"}</span>
                               </div>
                               <div className="flex justify-between">
                                 <span>个人工资定投累计：</span>
@@ -1144,7 +1102,7 @@ export function PortfolioHeroOverview({
                 {/* Data Scope Banner */}
                 <div className="p-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 text-[11px] text-blue-800 dark:text-blue-300 leading-relaxed">
                   <div className="font-semibold mb-0.5">数据口径说明：</div>
-                  2020~2025 历史投入与收益表现（+120.8%，IRR 14.60%）专属于<strong>老虎证券 / 微牛证券海外美股账户</strong>。其他国内及日本账户（乐天证券、招商证券、蚂蚁财富等）因早期历史数据缺失，当前统一按 2026 实盘持股数与单价汇总。
+                  历史投入和收益率请按对账记录填写。未录入的历史数据不会从当前持仓推算。
                 </div>
 
                 {/* 2020 Start Milestone */}
@@ -1283,7 +1241,7 @@ export function PortfolioHeroOverview({
                     <span className="text-[11px] text-muted-foreground">用于平滑全周期综合图表</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    2020~2025 年间，您已持有日股（乐天证券、moomoo 证券、乐天银行等）及国内资产，其当前实盘持股基准总值约为 <strong>¥{Math.round(otherBaselineJpy).toLocaleString()}</strong>。与老虎美港股合并后，全组合历史推移将呈现连贯真实的 <strong>1.03亿 → 1.24亿 → 1.19亿</strong> 走势，消除跨资产统计假跳跃。
+                    选择同期其他账户的历史基准，避免把新增本金计入投资回报。
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -1307,12 +1265,12 @@ export function PortfolioHeroOverview({
                         onClick={() => {
                           setEditingMilestones({
                             ...editingMilestones,
-                            otherHoldingsBaselineJpy: nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 85897460,
+                            otherHoldingsBaselineJpy: nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 0,
                           });
                         }}
                         className="w-full py-1.5 px-2 rounded border border-border bg-muted/50 hover:bg-muted text-[11px] text-foreground transition-colors cursor-pointer"
                       >
-                        重置为当前实盘底仓 (¥{Math.round(nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 85897460).toLocaleString()})
+                        重置为当前实盘底仓 (¥{Math.round(nonTigerCurrentJpy > 0 ? nonTigerCurrentJpy : 0).toLocaleString()})
                       </button>
                     </div>
                   </div>
@@ -1339,7 +1297,7 @@ export function PortfolioHeroOverview({
                     <span className="text-[11px] text-primary font-mono">从 2020 年起持续补入</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    每月由个人工资收入固定向资金账户补充 <strong>50 万日元现金</strong>。<strong>【独立核算规则】</strong>此部分属于外部个人劳动储蓄本金，系统将其<strong>完全独立于持仓投资收益率核算</strong>，不作为二级市场投资盈利，确保持仓收益率真实反映纯资本投资表现。
+                    每月由个人工资收入固定向资金账户补充 <strong>{formatExactMoney(monthlySalaryInflow, "JPY")}</strong>。<strong>【独立核算规则】</strong>此部分属于外部个人劳动储蓄本金，系统将其<strong>完全独立于持仓投资收益率核算</strong>，不作为二级市场投资盈利，确保持仓收益率真实反映纯资本投资表现。
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -1347,7 +1305,7 @@ export function PortfolioHeroOverview({
                       <input
                         type="number"
                         step="10000"
-                        value={editingMilestones.monthlySalaryInflowJpy ?? 500000}
+                        value={editingMilestones.monthlySalaryInflowJpy ?? 0}
                         onChange={(e) => {
                           const val = Number(e.target.value) || 0;
                           setEditingMilestones({
@@ -1433,7 +1391,7 @@ export function PortfolioHeroOverview({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingList([...editingList, { month: '2026-04', valueJpy: 110000000 }]);
+                    setEditingList([...editingList, { month: '2026-04', valueJpy: currentTotalJpy }]);
                   }}
                   className="w-full py-1.5 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors flex items-center justify-center gap-1 cursor-pointer"
                 >
