@@ -3,12 +3,14 @@
 // Lightweight CLI tool to check & sync OTC mutual fund NAVs to Cloudflare D1
 import process from 'node:process';
 
-const SYNC_ENDPOINT = process.env.PORTFOLIO_SYNC_URL || 'https://portfolio-kfb.pages.dev/api/agent/sync';
-const OWNER_PIN = process.env.OWNER_PIN || '8888';
+const SYNC_ENDPOINT = 'https://portfolio.kongmingjapan.com/api/agent/sync';
+const ownerAccess = process.env.PORTFOLIO_OWNER_CODE;
+if (!/^[a-f0-9]{64}$/.test(ownerAccess || '')) throw new Error('Set PORTFOLIO_OWNER_CODE via your secret manager.');
 
 async function fetchStatus() {
   const res = await fetch(SYNC_ENDPOINT, {
-    headers: { 'X-Owner-Pin': OWNER_PIN },
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + ownerAccess },
   });
   if (!res.ok) {
     throw new Error(`Failed to fetch status: ${res.status} ${res.statusText}`);
@@ -18,10 +20,11 @@ async function fetchStatus() {
 
 async function postSync(payload) {
   const res = await fetch(SYNC_ENDPOINT, {
+    redirect: 'error',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Owner-Pin': OWNER_PIN,
+      Authorization: 'Bearer ' + ownerAccess,
     },
     body: JSON.stringify(payload),
   });

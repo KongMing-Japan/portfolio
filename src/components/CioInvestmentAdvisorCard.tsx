@@ -116,7 +116,7 @@ export function CioInvestmentAdvisorCard({
 
   const activeHoldingsReview = BUFFETT_SAMPLE_HOLDINGS_REVIEW;
   const titleText = `${latestDateInfo.monthNum} 月底复盘 · 伯克希尔 (巴菲特) 示范组合深度诊断`;
-  const summaryText = `这份示例中，核心仓占 ${formatPercent(metrics.coreWeight, 0)}，卫星仓占 ${formatPercent(metrics.satWeight, 0)}。13F 披露只覆盖部分持仓，无法据此推算全部现金。打开 Ticker 可以比较同一组合在不同跌幅下的估值。`;
+  const summaryText = `这份示例中，核心仓占 ${formatPercent(metrics.coreWeight, 0)}，卫星仓占 ${formatPercent(metrics.satWeight, 0)}。13F 披露只覆盖部分持仓，无法据此推算全部现金。`;
 
   return (
     <Card className="shadow-xs overflow-hidden">

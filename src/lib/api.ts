@@ -1,21 +1,6 @@
 import type { Holding, QuoteResponse } from '../types';
 import { makeId, marketFromTicker, normalizeLayer } from './portfolio';
-import { isOwnerSessionUnlocked, getOwnerPin } from './storage';
-
-function getAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (!isOwnerSessionUnlocked()) {
-    return headers;
-  }
-  try {
-    const token = sessionStorage.getItem('portfolio-cloud-token');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  } catch {}
-  headers['X-Owner-Pin'] = getOwnerPin();
-  return headers;
-}
+import { isOwnerSessionUnlocked } from './storage';
 
 interface ExtractedPosition {
   ticker: string;
@@ -191,7 +176,6 @@ export async function fetchPortfolioFromCloud(): Promise<CloudPortfolioResponse 
     const response = await fetch('/api/portfolio', {
       headers: {
         Accept: 'application/json',
-        ...getAuthHeaders(),
       },
       cache: 'no-store',
     });
@@ -209,7 +193,6 @@ export async function saveHoldingToCloud(holding: Holding): Promise<boolean> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify({ holding }),
     });
@@ -226,7 +209,6 @@ export async function saveHoldingsBatchToCloud(holdings: Holding[]): Promise<boo
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify({ holdings }),
     });
@@ -242,7 +224,6 @@ export async function deleteHoldingFromCloud(id: string): Promise<boolean> {
     const response = await fetch(`/api/holdings?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: {
-        ...getAuthHeaders(),
       },
     });
     return response.ok;
@@ -263,7 +244,6 @@ export async function savePortfolioSettingsToCloud(settings: {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(),
       },
       body: JSON.stringify(settings),
     });

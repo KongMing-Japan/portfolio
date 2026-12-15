@@ -81,7 +81,7 @@ import type {
   ReviewSnapshot,
 } from '../types';
 
-const TickerDesk = lazy(() => import('../ticker/Decisions'));
+const DecisionDesk = lazy(() => import('../ticker/Decisions'));
 const SuperinvestorsScreen = lazy(() =>
   import('./SuperinvestorsScreen').then((m) => ({ default: m.SuperinvestorsScreen })),
 );
@@ -113,7 +113,7 @@ interface FinanceReportScreenProps {
 }
 
 type ImportMode = 'upload' | 'paste';
-type WorkspaceView = 'ticker' | 'portfolio' | 'superinvestors' | 'holdings' | 'daily_accounts';
+type WorkspaceView = 'decision' | 'portfolio' | 'superinvestors' | 'holdings' | 'daily_accounts';
 
 const LAYERS = Object.keys(LAYER_META) as Layer[];
 const CURRENCIES = ['USD', 'JPY', 'CNY', 'HKD'] as const;
@@ -218,7 +218,7 @@ export function FinanceReportScreen({
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() => {
-    if (window.location.hash === '#ticker') return 'ticker';
+    if (['#decision','#ticker'].includes(window.location.hash)) return 'decision';
     if (window.location.hash.startsWith('#superinvestors')) return 'superinvestors';
     return 'portfolio';
   });
@@ -378,8 +378,8 @@ export function FinanceReportScreen({
 
   useEffect(() => {
     const onHashChange = () => {
-      if (window.location.hash === '#ticker') {
-        setWorkspaceView('ticker');
+      if (['#decision','#ticker'].includes(window.location.hash)) {
+        setWorkspaceView('decision');
       } else if (window.location.hash.startsWith('#superinvestors')) {
         setWorkspaceView('superinvestors');
       } else if (
@@ -396,6 +396,8 @@ export function FinanceReportScreen({
         setWorkspaceView('portfolio');
       }
     };
+    if(window.location.hash==='#ticker') window.history.replaceState(null,'','#decision');
+    onHashChange();
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [isOwnerUnlocked]);
@@ -574,8 +576,8 @@ export function FinanceReportScreen({
 
   const openWorkspace = (view: WorkspaceView, section?: string) => {
     setWorkspaceView(view);
-    if (view === 'ticker') {
-      window.location.hash = 'ticker';
+    if (view === 'decision') {
+      window.location.hash = 'decision';
     } else if (view === 'superinvestors') {
       window.location.hash = 'superinvestors';
     } else if (view === 'holdings') {
@@ -611,9 +613,9 @@ export function FinanceReportScreen({
               <span>{isOwnerUnlocked ? '我的组合' : '组合示例'}</span>
             </button>
 
-            <button className={`gf-nav-tab ${workspaceView === 'ticker' ? 'is-active' : ''}`} onClick={() => openWorkspace('ticker')}>
-              <Sparkles size={14} /><span>Ticker 决策</span>
-            </button>
+            {isOwnerUnlocked && <button className={`gf-nav-tab ${workspaceView === 'decision' ? 'is-active' : ''}`} onClick={() => openWorkspace('decision')}>
+              <Sparkles size={14} /><span>Decision</span>
+            </button>}
             <button
               className={`gf-nav-tab ${workspaceView === 'superinvestors' ? 'is-active' : ''}`}
               onClick={() => openWorkspace('superinvestors')}
@@ -670,13 +672,17 @@ export function FinanceReportScreen({
         </div>
       </header>
 
-      {workspaceView === 'ticker' ? (
-        <Suspense fallback={<div className="p-12 text-center text-sm">正在加载 Ticker…</div>}>
-          <TickerDesk key={String(isOwnerUnlocked)+baseCurrency}
+      {workspaceView === 'decision' ? (
+        isOwnerUnlocked ? <Suspense fallback={<div className="p-12 text-center text-sm">正在加载 Decision…</div>}>
+          <DecisionDesk key={baseCurrency}
             holdings={activeHoldings} base={baseCurrency} updatedAt={quoteUpdatedAt}
-            demo={!isOwnerUnlocked} onAccount={() => setAuthModalOpen(true)}
             onBack={() => openWorkspace('portfolio')} />
-        </Suspense>
+        </Suspense> : <section className="mx-auto mt-24 max-w-sm p-6 text-center space-y-4">
+          <Lock size={26} className="mx-auto text-muted-foreground" />
+          <h1 className="text-2xl font-semibold">Decision</h1>
+          <p className="text-sm text-muted-foreground">投资决策仅对 owner 开放。登录后直接分析你的 Portfolio 持仓。</p>
+          <button className="portfolio-cta" onClick={()=>setAuthModalOpen(true)}>登录我的组合 <ChevronRight size={14}/></button>
+        </section>
       ) : workspaceView === 'superinvestors' ? (
         <section
           className="gf-full-superinvestors"
@@ -853,9 +859,9 @@ export function FinanceReportScreen({
                   共 {aggregated.length} 项投资标的（分布于 {brokers} 个投资账户）
                   {quoteUpdatedAt ? ` · 行情更新于 ${formatDateTime(quoteUpdatedAt)}` : ''}
                 </p>
-                <button type="button" className="portfolio-cta" onClick={() => openWorkspace('ticker')}>
-                  <Sparkles size={13}/>用 Ticker 分析组合 <ChevronRight size={13}/>
-                </button>
+                {isOwnerUnlocked && <button type="button" className="portfolio-cta" onClick={() => openWorkspace('decision')}>
+                  <Sparkles size={13}/>Decision · 分析组合 <ChevronRight size={13}/>
+                </button>}
               </div>
             </div>
 
@@ -1288,7 +1294,7 @@ export function FinanceReportScreen({
                 className="inline-flex items-center gap-1.5 font-semibold"
               >
                 <Lock size={13} />
-                我的持仓 (PIN登录)
+                我的持仓 (Owner 登录)
               </button>
               <button type="button" onClick={onSample}>{t.sample}</button>
               <button type="button" onClick={() => jsonInputRef.current?.click()}>

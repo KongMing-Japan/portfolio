@@ -114,7 +114,7 @@ function isDailyMemoAccount(h: { broker: string; ticker: string; name: string; l
  */
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
-  if (!user) return json({ error: 'Unauthorized. Provide X-Owner-Pin: 8888 or Authorization token.' }, 401);
+  if (!user) return json({ error: 'Unauthorized' }, 401);
 
   const portfolio = await context.env.DB.prepare(
     'SELECT id, name, base_currency, fx_json, quote_updated_at FROM portfolios WHERE user_id = ? LIMIT 1',
@@ -264,7 +264,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
  */
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
-  if (!user) return json({ error: 'Unauthorized. Provide X-Owner-Pin: 8888 or Authorization token.' }, 401);
+  if (!user) return json({ error: 'Unauthorized' }, 401);
 
   try {
     const portfolio = await context.env.DB.prepare(

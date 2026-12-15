@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from '../_shared/auth';
 const MAX_REQUEST_BYTES = 5_600_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_PREFIXES = [
@@ -71,6 +72,7 @@ function json(data: unknown, status = 200) {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
+  if (!await getAuthenticatedUser(context.request, context.env)) return json({error:'Owner login required'},401);
   if (!context.env.GROQ_API_KEY) {
     return json(
       {
@@ -253,6 +255,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 };
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  if (!await getAuthenticatedUser(context.request, context.env)) return json({error:'Owner login required'},401);
   if (!context.env.GROQ_API_KEY) {
     return json({ configured: false, error: 'GROQ_API_KEY is not set' }, 503);
   }

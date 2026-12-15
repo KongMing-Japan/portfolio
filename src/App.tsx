@@ -1,3 +1,4 @@
+import { hasOwnerSession, logoutOwner } from './lib/auth';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import {
@@ -92,21 +93,11 @@ export function containsPrivateOwnerData(targetHoldings: Holding[]): boolean {
 
 function App() {
   const [step, setStep] = useState<AppStep>('report');
-  const [isOwnerUnlocked, setIsOwnerUnlocked] = useState<boolean>(() =>
-    isOwnerSessionUnlocked(),
-  );
-  const [holdings, setHoldings] = useState<Holding[]>(() =>
-    isOwnerSessionUnlocked() ? [] : INITIAL_SAMPLE_HOLDINGS,
-  );
-  const [baseCurrency, setBaseCurrency] = useState<BaseCurrency>(() =>
-    isOwnerSessionUnlocked() ? 'JPY' : 'USD',
-  );
-  const [fx, setFx] = useState<Record<string, number>>(() =>
-    INITIAL_FX,
-  );
-  const [quoteUpdatedAt, setQuoteUpdatedAt] = useState<string | null>(() =>
-    isOwnerSessionUnlocked() ? null : INITIAL_UPDATED_AT,
-  );
+  const [isOwnerUnlocked, setIsOwnerUnlocked] = useState(false);
+  const [holdings, setHoldings] = useState<Holding[]>(INITIAL_SAMPLE_HOLDINGS);
+  const [baseCurrency, setBaseCurrency] = useState<BaseCurrency>('USD');
+  const [fx, setFx] = useState<Record<string, number>>(INITIAL_FX);
+  const [quoteUpdatedAt, setQuoteUpdatedAt] = useState<string | null>(INITIAL_UPDATED_AT);
   const [processing, setProcessing] =
     useState<ProcessingStatus>(INITIAL_STATUS);
   const [error, setError] = useState<string | null>(null);
@@ -258,7 +249,7 @@ function App() {
 
   const handleSample = useCallback(async () => {
     setError(null);
-    void fetch('/api/decisions/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(() => {});
+    if (isOwnerSessionUnlocked()) await logoutOwner();
     setOwnerSessionUnlocked(false);
     setIsOwnerUnlocked(false);
     setHoldings(INITIAL_SAMPLE_HOLDINGS);
@@ -332,9 +323,9 @@ function App() {
 
   const handleLockOwner = useCallback(async () => {
     setError(null);
-    void fetch('/api/decisions/logout', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }).catch(() => {});
     setOwnerSessionUnlocked(false);
     setIsOwnerUnlocked(false);
+    setHoldings(INITIAL_SAMPLE_HOLDINGS);
     try {
       const guestSnapshot = await loadSnapshot();
       if (guestSnapshot?.holdings && containsPrivateOwnerData(guestSnapshot.holdings)) {
@@ -350,59 +341,17 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    if (isOwnerSessionUnlocked()) {
-      fetchPortfolioFromCloud().catch(() => null)
-        .then((cloudData) => {
-          if (!active) return;
-          if (cloudData?.isOwner && cloudData.portfolio?.holdings?.length) {
-            const p = cloudData.portfolio;
-            const nextBase: BaseCurrency = p.baseCurrency === 'CNY' ? 'CNY' : p.baseCurrency === 'USD' ? 'USD' : 'JPY';
-            const recalculated = recalculateBaseValues(p.holdings, p.fx, nextBase);
-            setHoldings(recalculated);
-            setBaseCurrency(nextBase);
-            setFx(p.fx);
-            setQuoteUpdatedAt(p.quoteUpdatedAt);
-            void saveOwnerSnapshot({
-              version: 1,
-              holdings: recalculated,
-              baseCurrency: nextBase,
-              fx: p.fx,
-              quoteUpdatedAt: p.quoteUpdatedAt,
-              savedAt: new Date().toISOString(),
-            }).catch(() => {});
-            setStep('report');
-            return;
-          }
-
-          return loadOwnerSnapshot().then((snapshot) => {
-            if (!active) return;
-            if (snapshot?.holdings?.length) {
-              const nextBase: BaseCurrency =
-                snapshot.baseCurrency === 'CNY' ? 'CNY' : snapshot.baseCurrency === 'USD' ? 'USD' : 'JPY';
-              setHoldings(
-                recalculateBaseValues(
-                  snapshot.holdings,
-                  snapshot.fx,
-                  nextBase,
-                ),
-              );
-              setBaseCurrency(nextBase);
-              setFx(snapshot.fx);
-              setQuoteUpdatedAt(snapshot.quoteUpdatedAt);
-            } else {
-              setHoldings([]);
-              setBaseCurrency('JPY');
-              setFx(INITIAL_FX);
-              setQuoteUpdatedAt(null);
-            }
-            setStep('report');
-          });
-        })
-        .catch(() => {});
-    } else {
+    setOwnerSessionUnlocked(false);
+    const lockOtherTabs = (e: StorageEvent) => {
+      if (e.key === 'portfolio:locked') void handleLockOwner();
+    };
+    window.addEventListener('storage',lockOtherTabs);
+    void hasOwnerSession().then((authenticated) => {
+      if (!active || isOwnerSessionUnlocked()) return;
+      if (authenticated) { void handleUnlockOwner(); return; }
       loadSnapshot()
         .then((snapshot) => {
-          if (!active) return;
+          if (!active || isOwnerSessionUnlocked()) return;
           if (snapshot?.holdings?.length) {
             // Strict security check: if stored snapshot has owner data, wipe it immediately
             if (containsPrivateOwnerData(snapshot.holdings)) {
@@ -436,16 +385,18 @@ function App() {
           }
         })
         .catch(() => {
+          if (!active || isOwnerSessionUnlocked()) return;
           setHoldings(INITIAL_SAMPLE_HOLDINGS);
           setBaseCurrency('USD');
           setFx(INITIAL_FX);
           setQuoteUpdatedAt(INITIAL_UPDATED_AT);
         });
-    }
+    });
     return () => {
       active = false;
+      window.removeEventListener('storage',lockOtherTabs);
     };
-  }, []);
+  }, [handleLockOwner, handleUnlockOwner]);
 
   const handleCurrencyChange = useCallback(
     async (nextCurrency: BaseCurrency) => {

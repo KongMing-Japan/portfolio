@@ -1,4 +1,3 @@
-import snapshots from './quotes.json'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   ArrowUpRight,
@@ -10,7 +9,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   X,
-  LockKeyhole,
   Plus,
   Check,
   LoaderCircle,
@@ -25,7 +23,7 @@ import {
   metrics,
   scenario,
   historyReturn,
-  inputs,
+  decisionInputs,
   compare,
   type Mark,
   type Quote,
@@ -59,9 +57,9 @@ async function call(kind: string, body: object) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(kind === 'review' ? 40500 : 16000),
+    signal: AbortSignal.timeout(kind === 'review' ? 115000 : 16000),
   })
-  if (r.status === 401) throw Error('请检查个人访问码，或重新解锁。')
+  if (r.status === 401) throw Error('登录已失效，请刷新并重新登录 owner。')
   if (!(r.headers.get('content-type') || '').includes('application/json'))
     throw Error('服务正在更新，请稍后重试。')
   if (r.status === 429) {
@@ -74,9 +72,7 @@ async function call(kind: string, body: object) {
     throw Error(seconds > 0 ? '已达请求上限。请在 ' + seconds + ' 秒后重试。' : '已达请求上限，请稍后再试。')
   }
   if (!r.ok)
-    throw Error(
-      r.status === 503 ? '服务暂不可用，请核对服务配置或模型权限。' : '未取得数据，请稍后重试。',
-    )
+    throw Error(r.status === 503 ? '服务暂不可用，请核对服务配置或模型权限。' : '未取得数据，请稍后重试。')
   return r.json()
 }
 function parseNews(xml: string) {
@@ -97,26 +93,26 @@ type Props = {
   holdings: Holding[]
   base: BaseCurrency
   updatedAt: string | null
-  demo: boolean
-  onAccount: () => void
   onBack: () => void
 }
-export default function Decisions({ holdings, base, updatedAt, demo, onAccount, onBack }: Props) {
-  const money = (n:number) => Math.abs(n) >= 1e9
-    ? new Intl.NumberFormat('zh-CN',{ notation:'compact', style:'currency', currency:base, maximumFractionDigits:2 }).format(n)
-    : formatExactMoney(n,base)
-  const sample = demo && holdings.length > 0 && holdings.every(h =>
-    h.id.startsWith('init-') && h.broker === 'Berkshire Hathaway 13F Demo')
-  const incomplete = holdings.filter(h => !Number.isFinite(h.valueInBase)).length
-  const unsupported = holdings.some(h => (h.valueInBase ?? 0) < 0)
+export default function Decisions({ holdings, base, updatedAt, onBack }: Props) {
+  const money = (n: number) =>
+    Math.abs(n) >= 1e9
+      ? new Intl.NumberFormat('zh-CN', {
+          notation: 'compact',
+          style: 'currency',
+          currency: base,
+          maximumFractionDigits: 2,
+        }).format(n)
+      : formatExactMoney(n, base)
+  const incomplete = holdings.filter((h) => !Number.isFinite(h.valueInBase)).length
+  const unsupported = holdings.some((h) => (h.valueInBase ?? 0) < 0)
   const asOf = updatedAt ? time(Date.parse(updatedAt)) : '时间未知'
-  const login = useRef<HTMLDialogElement>(null)
-  const [owner, setOwner] = useState(false)
-  const [ai, setAi] = useState(false)
-  const [loginError, setLoginError] = useState('')
+  const [withNews, setWithNews] = useState(false)
+  const [ai, setAi] = useState<boolean | null>(null)
   const [codes, setCodes] = useState(() => read<Record<string, string>>('codes', {}))
   const [marks, setMarks] = useState(() => read<Mark[]>('history', []))
-  const [quotes, setQuotes] = useState<Record<string, Quote>>(sample ? snapshots : {})
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [failed, setFailed] = useState<string[]>([])
   const [selected, setSelected] = useState('')
   const [windowSize, setWindow] = useState(22)
@@ -145,29 +141,41 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
   const change = historyReturn(points),
     last = points.at(-1)
   const m = metrics(rows, drop, fx, base)
-  const mode = (sample ? 'demo' : demo ? 'guest' : 'owner') + ':' + base
-  const log = owner && !demo ? marks.filter(i => i.mode === mode) : []
+  const mode = 'owner:' + base
+  const log = marks.filter((i) => i.mode === mode)
   const drift = calculateLayerDrift(aggregateHoldings(holdings), m.total)
-  const request = { ...inputs(rows, drop, fx, base, style, sample),
-    layers: drift.map(d => Math.round(d.currentWeight * 100)) }
+  const request = decisionInputs(
+    rows,
+    drop,
+    fx,
+    base,
+    style,
+    drift.map((d) => Math.round(d.currentWeight * 1000) / 10),
+    updatedAt,
+    withNews,
+  )
   const canReview = m.total > 0 && !unsupported && !incomplete
-  const [example, setExample] = useState<{id:string; result:Review}|null>(null)
-  const review = demo && example?.id === JSON.stringify(request) ? example.result : log.find(
+  const newsCodes = request.top.map((t) => t.code).filter(Boolean)
+  const review = log.find(
     (i) =>
       i.review &&
+      i.withNews === withNews &&
+      i.updatedAt === updatedAt &&
       JSON.stringify(i.layers) === JSON.stringify(request.layers) &&
       i.drop === drop &&
       i.fx === fx &&
       i.style === style &&
       JSON.stringify(i.rows) === JSON.stringify(rows),
   )?.review
-  const codesKey = JSON.stringify([...new Set([code, ...investments.map(a=>a.code)].filter(Boolean))].slice(0,20).sort())
-  const canQuery = sample || (available && owner)
+  const codesKey = JSON.stringify(
+    [...new Set([code, ...investments.map((a) => a.code)].filter(Boolean))].slice(0, 20).sort(),
+  )
+  const canQuery = available
   const riskSeries = Array.from({ length: 41 }, (_, i) => ({
     date: '−' + i + '%',
     price: scenario(rows, i, fx, 0, base),
   }))
-  const sampleNotice = sample ? '公开示例' : demo ? '本机组合' : '我的组合'
+  const sampleNotice = '我的组合'
   function save<T>(name: string, value: T) {
     try {
       localStorage.setItem(key + name, JSON.stringify(value))
@@ -186,6 +194,8 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
       fx,
       style,
       layers: request.layers,
+      withNews,
+      updatedAt,
       review: result,
     }
     const next = [entry, ...marks].slice(0, 180)
@@ -197,43 +207,20 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
     call('session', {})
       .then((r) => {
         if (!gone && r.owner) {
-          setOwner(true)
           setAi(r.ai)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!gone) setAi(false)
+      })
     return () => {
       gone = true
     }
   }, [])
-  function unlock() {
-    setLoginError('')
-    login.current?.showModal()
-  }
-  async function signIn(pass: string) {
-    setLoginError('')
-    try {
-      const session = await call('login', { pass })
-      if (!session.owner) throw Error('解锁失败')
-      setOwner(true)
-      setAi(session.ai)
-      login.current?.close()
-    } catch (error) {
-      setLoginError(error instanceof Error ? error.message : '请重试')
-    }
-  }
-  async function logout() {
-    try {
-      await call('logout', {})
-      location.reload()
-    } catch {
-      setAlert('退出未完成，请刷新后重试。')
-    }
-  }
   useEffect(() => {
     let dead = false
     const list: string[] = JSON.parse(codesKey)
-    setQuotes(sample ? snapshots : {})
+    setQuotes({})
     setFailed([])
     setLoading(false)
     if (!canQuery || !list.length) return
@@ -255,7 +242,7 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
     return () => {
       dead = true
     }
-  }, [codesKey, canQuery, rev, sample])
+  }, [codesKey, canQuery, rev])
   useEffect(() => {
     let dead = false
     setNews([])
@@ -283,14 +270,13 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
     }
   }, [code, canQuery, rev])
   async function analyze() {
-    if (busy || !canReview || !owner) return
+    if (busy || !canReview || !ai) return
     setBusy(true)
     setAlert('')
     setSaved('')
     try {
       const res: Review = await call('review', request)
-      if (demo) setExample({ id: JSON.stringify(request), result: res })
-      else record(res)
+      record(res)
     } catch (e) {
       setAlert(e instanceof Error ? e.message : '分析未完成。')
     } finally {
@@ -326,7 +312,9 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
           <span>{marketInfo}</span>
           <ArrowUpRight />
         </button>
-        <a href="#portfolio">返回组合 <ArrowUpRight /></a>
+        <a href="#portfolio">
+          返回组合 <ArrowUpRight />
+        </a>
       </header>
       <nav className="dc-mobile">
         {['持仓', '行情', '决策'].map((name) => (
@@ -339,7 +327,7 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
         <aside className="dc-side">
           <div className="dc-logo">
             <ChartNoAxesColumnIncreasing />
-            Ticker <small>Decisions</small>
+            Decision <small>投资决策</small>
           </div>
           <div className="dc-row">
             <h2>{listTitle}</h2>
@@ -406,12 +394,9 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                 <ChevronDown />
               </span>
             </label>
-            {!demo && <a href="#holdings">编辑持仓 <ArrowUpRight /></a>}
-            {owner && (
-              <button onClick={logout} className="dc-link">
-                锁定 Ticker
-              </button>
-            )}
+            <a href="#holdings">
+              编辑持仓 <ArrowUpRight />
+            </a>
           </section>
         </aside>
         <section className="dc-middle">
@@ -440,7 +425,7 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                 )}
               </div>
               <div className="dc-meta">
-                {!demo && asset && (
+                {asset && (
                   <button onClick={edit} disabled={busy}>
                     <Plus />
                     {code ? '更改代码' : '关联代码'}
@@ -486,9 +471,9 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                       : '横轴为假设跌幅，非预测'}
               </span>
             </div>
-            {!sample && code && !canQuery && (
-              <button className="dc-query" onClick={() => owner ? setAvailable(true) : unlock()}>
-                {owner ? '允许本次查询所选和前 20 项代码 · Yahoo Finance 与 Google 新闻' : '解锁行情 · 当前估值来自 Portfolio'}
+            {code && !canQuery && (
+              <button className="dc-query" onClick={() => setAvailable(true)}>
+                允许查询所选及前 20 项代码 · Yahoo Finance 与 Google 新闻
               </button>
             )}
           </div>
@@ -546,9 +531,7 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                 </div>
                 <div className="dc-row dc-bottom">
                   <span>投资仓位 {pct(ratio(m.invested, m.total))}</span>
-                  <span>
-                    {sample ? '13F 公开示例' : '组合估值 · ' + asOf}
-                  </span>
+                  <span>{'组合估值 · ' + asOf}</span>
                 </div>
               </>
             ) : view === '情景对比' ? (
@@ -619,7 +602,7 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
               {tab === '复盘'
                 ? log.length + ' 条记录'
                 : tab === 'AI 决策'
-                  ? 'OpenAI Responses API'
+                  ? 'GPT-6.3 Astra'
                   : '组合分析 · ' + base}
             </span>
             <span>{style === 'balanced' ? '均衡型' : '防守型'}</span>
@@ -665,7 +648,10 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                       <progress max="1" value={ratio(Number(v), m.total)} />
                     </div>
                   ))}
-                  <p>{ratio(m.largest,m.total) > SINGLE_SECURITY_CAP ? '最大单项超过 15% 参考线。' : ''}计价币种不等于底层外汇敞口。</p>
+                  <p>
+                    {ratio(m.largest, m.total) > SINGLE_SECURITY_CAP ? '最大单项超过 15% 参考线。' : ''}
+                    计价币种不等于底层外汇敞口。
+                  </p>
                 </article>
                 <article>
                   <h3>
@@ -675,10 +661,20 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                   {drift.map((d) => (
                     <div key={d.layer} className="dc-option">
                       <div className="dc-row">
-                        <span>{{Core:'核心仓',Satellite:'卫星仓',Defensive:'防御仓',Cash:'现金'}[d.layer]} {pct(d.currentWeight)}</span>
-                        <b>{d.driftAbsolute > 0 ? '+' : ''}{(100*d.driftAbsolute).toFixed(1)} 个百分点</b>
+                        <span>
+                          {
+                            { Core: '核心仓', Satellite: '卫星仓', Defensive: '防御仓', Cash: '现金' }[
+                              d.layer
+                            ]
+                          }{' '}
+                          {pct(d.currentWeight)}
+                        </span>
+                        <b>
+                          {d.driftAbsolute > 0 ? '+' : ''}
+                          {(100 * d.driftAbsolute).toFixed(1)} 个百分点
+                        </b>
                       </div>
-                      <progress max="1" value={d.currentWeight}/>
+                      <progress max="1" value={d.currentWeight} />
                     </div>
                   ))}
                   <p>默认目标为核心仓 60%、卫星仓 20%、防御仓 15%、现金 5%。</p>
@@ -689,27 +685,56 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                 <article>
                   <h3>
                     <ShieldCheck />
-                    组合复盘
+                    组合决策 · GPT-6.3 Astra
                   </h3>
                   <p>
-                    只向 OpenAI
-                    提交取整后的仓位与外币占比、基准币种、情景参数和分析风格。不会发送证券名称、账户、数量或金额。
+                    按当前组合估值，比较维持、转出投资的 10% 和 20% 至 {base} 现金。这里只做模拟，不会下单。
                   </p>
-                  <p>分析不读取新闻，不连接券商。每次调用计费，每分钟最多 6 次，每日最多 24 次。</p>
-                  {!owner ? (
-                    <button className="dc-primary" onClick={() => unlock()}>
-                      <LockKeyhole />
-                      解锁个人模式
-                    </button>
-                  ) : !ai ? (
-                    <p>线上 AI 暂未启用。持仓诊断、情景对比和复盘可正常使用。</p>
+                  <div className="dc-options">
+                    {(
+                      [
+                        ['维持原仓', request.loss],
+                        ['转出 10%', request.trimLoss],
+                        ['转出 20%', request.reserveLoss],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <div className="dc-row" key={label}>
+                        <span>{label}</span>
+                        <b>情景损失 {value.toFixed(1)}%</b>
+                      </div>
+                    ))}
+                  </div>
+                  <p>默认向 OpenAI 提交匿名占比、估值时效和情景参数，不含账户、数量和金额。</p>
+                  <label className="dc-news-opt">
+                    <input
+                      type="checkbox"
+                      checked={withNews}
+                      disabled={busy || !investments.slice(0, 3).some((r) => r.code)}
+                      onChange={(e) => setWithNews(e.target.checked)}
+                    />
+                    加入前三大持仓的近 7 天新闻
+                  </label>
+                  <p>
+                    {withNews
+                      ? '查询 ' +
+                        (newsCodes.join('、') || '无可用代码') +
+                        '。向 Google 新闻或 Yahoo Finance 查询代码，并将代码与标题交给 OpenAI。GPT-6 Luna 筛选后交给 Astra 分析。'
+                      : '勾选后才会向外部服务提供前三大持仓中的可用代码。'}
+                  </p>
+                  <p>
+                    本次{withNews ? '最多 2 次' : ' 1 次'}模型调用 · 每分钟 6 次，每天 24 次。只在点击时计费。
+                  </p>
+                  {!canReview && <p>请先核对是否有空组合、缺少估值或负仓位。</p>}
+                  {ai === false ? (
+                    <p>请刷新后重新登录 owner。若仍不可用，请检查模型配置。</p>
                   ) : (
-                    <button className="dc-primary" disabled={busy || !canReview} onClick={analyze}>
+                    <button className="dc-primary" disabled={busy || !canReview || !ai} onClick={analyze}>
                       {busy ? <LoaderCircle className="dc-turn" /> : <Play />}
-                      {busy ? '分析中…' : '生成 AI 分析'}
+                      {busy ? '正在分析，请保持页面打开…' : ai === null ? '核对权限…' : '生成决策分析'}
                     </button>
                   )}
                 </article>
+                {alert && <p role="alert">{alert}</p>}
                 {review && (
                   <article>
                     <small>
@@ -717,10 +742,48 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                     </small>
                     <h3>模拟方案 · {stance[review.stance]}</h3>
                     <p>{review.view}</p>
+                    <h4>三种方案的取舍</h4>
+                    <p>{review.comparison}</p>
+                    {withNews && (
+                      <>
+                        <h4>新闻与持仓</h4>
+                        <p>
+                          {review.news ||
+                            (review.newsStatus === 'quota'
+                              ? '已保留本次组合分析额度，跳过新闻筛选。'
+                              : review.newsStatus === 'unavailable'
+                                ? '新闻筛选暂不可用，本次只分析仓位。'
+                                : '未找到可核实的相关标题，本次只分析仓位。')}
+                        </p>
+                        {!!review.sources?.length && (
+                          <small>{review.newsModel} · 仅核对标题，请查看原文</small>
+                        )}
+                        {review.sources?.map(
+                          (a, index) =>
+                            /^https:\/\/(news\.google\.com|([a-z]+\.)?finance\.yahoo\.com)\//.test(
+                              a.link,
+                            ) && (
+                              <a
+                                key={a.link + index}
+                                className="dc-source"
+                                href={a.link}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                [{index + 1}] {a.code} · {a.date} · {a.source} · {a.title} ↗
+                              </a>
+                            ),
+                        )}
+                      </>
+                    )}
                     <h4>需要核实</h4>
                     <p>{review.risk}</p>
                     <h4>反方观点</h4>
                     <p>{review.counter}</p>
+                    <h4>何时重新评估</h4>
+                    <p>{review.trigger}</p>
+                    <h4>数据局限</h4>
+                    <p>{review.uncertainty}</p>
                     <button
                       className="dc-link"
                       onClick={() => {
@@ -741,12 +804,8 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                     本机记录
                   </h3>
                   <p>保留最近 180 条快照与 AI 分析。估值变化可能包括出入金，不等于投资回报。</p>
-                  <button
-                    className="dc-link"
-                    onClick={() => demo ? onAccount() : owner ? record() : unlock()}
-                    disabled={busy || !m.total}
-                  >
-                    {demo ? '登录我的组合' : '＋ 记录当前组合'}
+                  <button className="dc-link" onClick={() => record()} disabled={busy || !m.total}>
+                    ＋ 记录当前组合
                   </button>
                 </article>
                 {log.map((entry) => {
@@ -767,8 +826,12 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                           <p>{entry.review.view}</p>
                           <details>
                             <summary>查看核实项与反方观点</summary>
+                            <p>{entry.review.comparison}</p>
+                            <p>{entry.review.news}</p>
                             <p>{entry.review.risk}</p>
                             <p>{entry.review.counter}</p>
+                            <p>{entry.review.trigger}</p>
+                            <p>{entry.review.uncertainty}</p>
                           </details>
                         </>
                       )}
@@ -777,11 +840,11 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
                 })}
               </>
             )}
-            {alert && <p role="alert">{alert}</p>}
+            {alert && tab !== 'AI 决策' && <p role="alert">{alert}</p>}
           </div>
           <div className="dc-safe">
-            <LockKeyhole />
-            持仓保存在浏览器 · 不执行交易
+            <ShieldCheck />
+            复盘保存在本机 · 不执行交易
           </div>
         </aside>
       </div>
@@ -792,7 +855,11 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
             {sampleNotice}
           </b>
           <small>
-            {sample ? '13F 示例 · 行情不改写估值' : incomplete ? incomplete+' 项缺少估值，未计入' : unsupported ? '含负仓位，暂停 AI 分析' : '已排除日常账户 · '+base}
+            {incomplete
+              ? incomplete + ' 项缺少估值，未计入'
+              : unsupported
+                ? '含负仓位，暂停 AI 分析'
+                : '已排除日常账户 · ' + base}
           </small>
         </div>
         <span role="status">{saved}</span>
@@ -805,8 +872,8 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
         >
           <RefreshCw className={loading ? 'dc-turn' : ''} />
         </button>
-        <button disabled={busy} onClick={demo ? onAccount : onBack}>
-          {demo ? '登录我的组合' : '返回组合'}
+        <button disabled={busy} onClick={onBack}>
+          返回组合
         </button>
         <button
           className="dc-primary"
@@ -819,39 +886,6 @@ export default function Decisions({ holdings, base, updatedAt, demo, onAccount, 
           AI 决策
         </button>
       </footer>
-      <dialog ref={login} aria-label="个人模式">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const form = e.currentTarget
-            const value = String(new FormData(form).get('pass') || '').trim()
-            form.reset()
-            void signIn(value)
-          }}
-        >
-          <div className="dc-row">
-            <h2>解锁个人模式</h2>
-            <button type="button" aria-label="关闭" onClick={() => login.current?.close()}>
-              <X />
-            </button>
-          </div>
-          <p>输入 Ticker 个人访问码，有效期 30 天。分析使用当前 Portfolio 页面中的持仓。</p>
-          <input
-            type="password"
-            name="pass"
-            aria-label="个人访问码"
-            placeholder="个人访问码"
-            autoComplete="current-password"
-            maxLength={80}
-            required
-          />
-          {loginError && <p role="alert">{loginError}</p>}
-          <button className="dc-primary">
-            <LockKeyhole />
-            解锁
-          </button>
-        </form>
-      </dialog>
       <dialog ref={editor} aria-label="关联行情代码">
         <form
           onSubmit={(e) => {

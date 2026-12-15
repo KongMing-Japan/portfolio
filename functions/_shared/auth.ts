@@ -1,69 +1,77 @@
-// functions/_shared/auth.ts
+export const origin = 'https://portfolio.kongmingjapan.com'
+export const sessionCookie = '__Host-portfolio'
+export type OwnerEnv = Env & { TICKER_QUOTA?: D1Database }
+type Owner = { id: string; username: string }
+// Public SHA-256 verifier for a 256-bit random code, never a human password.
+const verifier = '04d681779bfe6ae69dff85ceb8b7210c1510f99983210fec6a580dadb1e59eb9'
 
-const SESSION_SECRET = 'portfolio-session-secret-salt-2026';
-
-export async function sha256(message: string): Promise<string> {
-  const msgBuffer = new TextEncoder().encode(message);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+function hex(bytes: Uint8Array) {
+  return Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('')
 }
-
-export async function createSessionToken(userId: string, username: string): Promise<string> {
-  const payload = `${userId}:${username}:${Date.now()}`;
-  const signature = await sha256(`${payload}:${SESSION_SECRET}`);
-  const raw = `${payload}:${signature}`;
-  return btoa(raw);
+async function hash(input: string) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))))
 }
-
-export async function verifySessionToken(token: string): Promise<{ userId: string; username: string } | null> {
-  try {
-    const raw = atob(token);
-    const parts = raw.split(':');
-    if (parts.length !== 4) return null;
-    const [userId, username, timestampStr, signature] = parts;
-    const expectedSig = await sha256(`${userId}:${username}:${timestampStr}:${SESSION_SECRET}`);
-    if (signature !== expectedSig) return null;
-    // Expire after 30 days
-    const timestamp = parseInt(timestampStr, 10);
-    if (Date.now() - timestamp > 30 * 24 * 60 * 60 * 1000) return null;
-    return { userId, username };
-  } catch {
-    return null;
+export async function matchesCode(input: unknown) {
+  if (typeof input !== 'string' || !/^[a-f0-9]{64}$/.test(input)) return false
+  const value = await hash(input)
+  let diff = 0
+  for (let i = 0; i < 64; i++) diff |= value.charCodeAt(i) ^ verifier.charCodeAt(i)
+  return diff === 0
+}
+export async function lookupOwner(env: OwnerEnv) {
+  const row = await env.DB.prepare('SELECT id, username FROM users WHERE username = ? LIMIT 1')
+    .bind('owner')
+    .first<Owner>()
+  return row?.id && row.username === 'owner' ? { userId: row.id, username: 'owner' } : null
+}
+export function tokenOf(request: Request) {
+  return request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-portfolio=([a-f0-9]{64})(?:;|$)/)?.[1]
+}
+export async function endSession(request: Request, env: OwnerEnv) {
+  const token = tokenOf(request)
+  if (token && env.TICKER_QUOTA) {
+    const owner = await lookupOwner(env)
+    if (owner)
+      await env.TICKER_QUOTA.prepare('DELETE FROM ticker_sessions WHERE digest=?')
+        .bind(await hash('portfolio:owner:' + owner.userId + ':' + token))
+        .run()
   }
 }
-
-export async function getAuthenticatedUser(
-  request: Request,
-  env: Env,
-): Promise<{ userId: string; username: string } | null> {
-  // 1. Check Authorization header: Bearer <token>
-  const authHeader = request.headers.get('Authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7).trim();
-    const verified = await verifySessionToken(token);
-    if (verified) return verified;
-  }
-
-  // 2. Check Cookie
-  const cookieHeader = request.headers.get('Cookie');
-  if (cookieHeader) {
-    const match = cookieHeader.match(/portfolio_session=([^;]+)/);
-    if (match?.[1]) {
-      const verified = await verifySessionToken(match[1]);
-      if (verified) return verified;
-    }
-  }
-
-  // 3. Fallback for owner PIN / local auth header (e.g. X-Owner-Pin)
-  const pinHeader = request.headers.get('X-Owner-Pin');
-  if (pinHeader && (pinHeader === '8888' || pinHeader === '888888')) {
-    const row = await env.DB.prepare('SELECT id, username FROM users WHERE username = ?')
-      .bind('owner')
-      .first<{ id: string; username: string }>();
-    if (row) return { userId: row.id, username: row.username };
-  }
-
-  return null;
+export async function startSession(env: OwnerEnv, userId: string) {
+  if (!env.TICKER_QUOTA) throw Error('Missing session storage')
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)))
+  const now = Date.now()
+  const result = await env.TICKER_QUOTA.batch([
+    env.TICKER_QUOTA.prepare('DELETE FROM ticker_sessions WHERE expires_at<=?').bind(now),
+    env.TICKER_QUOTA.prepare('INSERT INTO ticker_sessions (digest,expires_at) VALUES (?,?)').bind(
+      await hash('portfolio:owner:' + userId + ':' + token),
+      now + 2592000000,
+    ),
+  ])
+  if (result.some((r) => !r.success)) throw Error('Failed to save session')
+  return token
+}
+export async function getAuthenticatedUser(request: Request, env: OwnerEnv) {
+  const url = new URL(request.url)
+  if (url.origin !== origin) return null
+  // A non-browser credential is only accepted on the existing account sync CLI endpoint.
+  if (
+    url.pathname === '/api/agent/sync' &&
+    !request.headers.has('origin') &&
+    (await matchesCode(request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]))
+  )
+    return lookupOwner(env)
+  if (
+    request.headers.get('Sec-Fetch-Site') === 'cross-site' ||
+    (!['GET', 'HEAD'].includes(request.method) && request.headers.get('origin') !== origin)
+  )
+    return null
+  const token = tokenOf(request)
+  if (!token || !env.TICKER_QUOTA) return null
+  const owner = await lookupOwner(env)
+  if (!owner) return null
+  const row = await env.TICKER_QUOTA.prepare('SELECT 1 FROM ticker_sessions WHERE digest=? AND expires_at>?')
+    .bind(await hash('portfolio:owner:' + owner.userId + ':' + token), Date.now())
+    .first()
+  return row ? owner : null
 }
