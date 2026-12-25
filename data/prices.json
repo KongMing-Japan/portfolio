@@ -4,31 +4,31 @@
       "ticker": "NASDAQ:NVDA",
       "currency": "USD",
       "price": 141.83,
-      "fetchedAt": "2026-12-24T18:02:24.544Z"
+      "fetchedAt": "2026-12-25T03:47:34.960Z"
     },
     {
       "ticker": "HKG:0700",
       "currency": "HKD",
       "price": 359,
-      "fetchedAt": "2026-12-24T18:02:24.544Z"
+      "fetchedAt": "2026-12-25T03:47:34.960Z"
     },
     {
       "ticker": "TYO:2845",
       "currency": "JPY",
-      "price": 3319,
-      "fetchedAt": "2026-12-24T18:02:24.544Z"
+      "price": 3315,
+      "fetchedAt": "2026-12-25T03:47:34.960Z"
     },
     {
       "ticker": "Cash_USD",
       "currency": "USD",
       "price": 1,
-      "fetchedAt": "2026-12-24T18:02:24.544Z"
+      "fetchedAt": "2026-12-25T03:47:34.960Z"
     }
   ],
   "fx": {
-    "USD": 161.864,
-    "HKD": 20.6498,
-    "CNY": 24.202,
+    "USD": 161.86,
+    "HKD": 20.6533,
+    "CNY": 24.205,
     "JPY": 1
   }
 }
